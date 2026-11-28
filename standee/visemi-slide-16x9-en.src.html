@@ -172,6 +172,38 @@ body{font-family:"Be Vietnam Pro",sans-serif}
 .note{position:absolute;top:534px;left:var(--xA);width:var(--colA);margin:0;z-index:2;
   color:rgba(255,255,255,.8);font-size:12.5px;font-weight:400;line-height:1.95}
 
+/* --- column A, lower slot, alternative: follow + volunteer --------------- */
+/* The Vietnamese slide's occupant of the slot since 2026-11-28 (operator edit),
+   in place of the why-statement. It carries two asks, so it is two short headed
+   groups, not one statement: where to follow us, then how to join. Both headings
+   are white at 22px, a step under the why-statement's 28px, because two 28px
+   headings plus their content overrun --floor. Green enters only through the
+   icon tiles, the label and the role pills, which are the same tinted-tile
+   vocabulary as the programme cards in column B.
+   The links are a two-column grid, not three rows: three rows of 24px plus the
+   join group end at ~y676, past --floor. Column one is sized to the YouTube URL,
+   the longest, so the e-mail row lands under it and the grid reads as aligned
+   rather than as a wrapped line.
+   The volunteer label sits ABOVE the pills, not beside them: on one line the
+   label and both pills come to ~478px against the 470px column. */
+.connect{position:absolute;top:450px;left:var(--xA);width:var(--colA);z-index:2}
+.connect h2{margin:0;font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.01em;color:#fff}
+.links{margin:13px 0 0;padding:0;list-style:none;
+  display:grid;grid-template-columns:262px auto;gap:9px 18px}
+.links li{display:flex;align-items:center;gap:9px;white-space:nowrap;
+  font-size:13.5px;font-weight:500;line-height:1.2;color:rgba(255,255,255,.88)}
+.ic{flex:0 0 auto;width:24px;height:24px;border-radius:7px;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(1,182,139,.4);background:rgba(1,182,139,.13)}
+.ic svg{width:13px;height:13px;color:var(--green)}
+.connect h2.join{margin-top:20px}
+.rlabel{margin:10px 0 0;color:var(--green);font-size:10px;font-weight:700;
+  line-height:1.2;letter-spacing:.18em;text-transform:uppercase}
+.roles{margin:8px 0 0;display:flex;gap:8px}
+.roles span{padding:5px 13px;border-radius:999px;white-space:nowrap;
+  border:1px solid rgba(1,182,139,.45);background:rgba(1,182,139,.13);
+  font-size:12.5px;font-weight:600;line-height:1.2;color:#fff}
+
 /* --- column B: three programmes ----------------------------------------- */
 /* Rows are flex:1 1 0 in a fixed-height stack, so all three take the tallest row's
    height and the column bottoms out exactly on --floor. Height is therefore set by
@@ -357,11 +389,16 @@ body{font-family:"Be Vietnam Pro",sans-serif}
 
   <p class="lead">VISEMI Foun&shy;da&shy;tion connects Viet&shy;nam&shy;ese talent with the semi&shy;con&shy;duc&shy;tor in&shy;dus&shy;try through ed&shy;u&shy;ca&shy;tion, men&shy;tor&shy;ship, and global in&shy;dus&shy;try col&shy;lab&shy;o&shy;ra&shy;tion.</p>
 
+  <!-- The lower-left slot holds ONE of two blocks, switched per language in the
+       copy file (show_why / show_connect). make_slide_16x9.py drops the other. -->
+  
   <div class="shead shead-why">Why we exist<u></u></div>
 
   <p class="why"><b>Chip demand is surging.</b><b class="dim">Skilled talent is not.</b></p>
 
   <p class="note">In&shy;dus&shy;try needs and ed&shy;u&shy;ca&shy;tion&shy;al output have drift&shy;ed apart. We close that dis&shy;tance with train&shy;ing built to in&shy;dus&shy;try re&shy;quire&shy;ments, so par&shy;tic&shy;i&shy;pants are ready to work in this crit&shy;i&shy;cal sector.</p>
+  
+  
 
   <div class="shead shead-do">What we do<u></u></div>
 

@@ -69,6 +69,13 @@ COPY = HERE / "slide-16x9-copy.json"
 STEM = "visemi-slide-16x9"
 
 TOKEN = re.compile(r"\{\{([a-z0-9_]+)\}\}")
+# A per-language block: {{#key}}...{{/key}} is kept where the language's `key` is
+# true and dropped where it is false. Added 2026-11-28 when the Vietnamese slide
+# swapped its lower-left block (the why-statement) for follow links and volunteer
+# roles while the English one kept it: the two blocks share one slot, so each
+# language switches exactly one of them on. Not nestable, deliberately.
+SECTION = re.compile(r"\{\{#([a-z0-9_]+)\}\}(.*?)\{\{/\1\}\}", re.S)
+SWITCHES = ("show_why", "show_connect")  # the lower-left slot's two occupants
 
 # The slide's CSS pixel box, which is also the screenshot viewport.
 DEFAULT_LANGS = ("en", "vi")
@@ -97,9 +104,30 @@ BANNER = (
 )
 
 
+def section_keys(template: str) -> list[str]:
+    return [m.group(1) for m in SECTION.finditer(template)]
+
+
 def languages(spec: dict) -> dict[str, dict]:
     """Every top-level key that is not a leading-underscore note is a language."""
     return {k: v for k, v in spec.items() if not k.startswith("_")}
+
+
+def resolve_sections(template: str, values: dict, missing: list[str] | None = None) -> str:
+    """Keep or drop every {{#key}}...{{/key}} block. The switch must be a real
+    boolean in the copy file: a missing one is an error like a missing token, and a
+    string such as "false" would be truthy, so it is refused rather than guessed at."""
+    def sub(m: re.Match[str]) -> str:
+        key, body = m.group(1), m.group(2)
+        if key not in values:
+            if missing is not None:
+                missing.append(key)
+            return ""
+        if not isinstance(values[key], bool):
+            raise KeyError(f"section switch {key!r} must be true or false, not {values[key]!r}")
+        return body if values[key] else ""
+
+    return SECTION.sub(sub, template)
 
 
 def render(template: str, values: dict[str, str]) -> str:
@@ -109,6 +137,7 @@ def render(template: str, values: dict[str, str]) -> str:
     render as a blank line that looks like a design decision.
     """
     missing: list[str] = []
+    out = resolve_sections(template, values, missing)
 
     def sub(m: re.Match[str]) -> str:
         key = m.group(1)
@@ -117,7 +146,7 @@ def render(template: str, values: dict[str, str]) -> str:
             return m.group(0)
         return str(values[key])
 
-    out = TOKEN.sub(sub, template)
+    out = TOKEN.sub(sub, out)
     if missing:
         raise KeyError(f"template tokens with no value in the copy file: {sorted(set(missing))}")
     return out
@@ -244,14 +273,30 @@ def self_test() -> None:
     langs = languages(spec)
     assert set(langs) == {"en", "vi"}, sorted(langs)
 
-    # Every language must supply every token the template asks for, and no language
-    # may quietly carry a key the template has stopped using.
-    wanted = set(TOKEN.findall(template))
-    assert wanted, "template has no tokens; the substitution syntax must have changed"
+    # Every language must supply every token its OWN rendering asks for (tokens
+    # inside a section it switches off are not asked for), and no language may
+    # quietly carry a key the template has stopped using anywhere. A dormant key in a
+    # switched-off section is allowed on purpose: the Vietnamese why-statement stays
+    # in the copy file so switching back is a one-word edit, not a re-translation.
+    anywhere = set(TOKEN.findall(template)) | set(section_keys(template))
+    assert anywhere, "template has no tokens; the substitution syntax must have changed"
+    assert set(section_keys(template)) == set(SWITCHES), section_keys(template)
     for lang, values in langs.items():
+        wanted = set(TOKEN.findall(resolve_sections(template, values))) | set(SWITCHES)
         assert wanted <= set(values), f"{lang} is missing {sorted(wanted - set(values))}"
-        unused = set(values) - wanted
+        unused = set(values) - anywhere
         assert not unused, f"{lang} has unused keys {sorted(unused)}"
+        # The two blocks share one slot, so exactly one may be on.
+        on = [k for k in SWITCHES if values[k] is True]
+        assert len(on) == 1, f"{lang}: exactly one of {SWITCHES} must be true, got {on}"
+    assert render("a{{#s}}b{{/s}}c", {"s": False}) == "ac"
+    assert render("a{{#s}}{{t}}{{/s}}c", {"s": True, "t": "B"}) == "aBc"
+    try:
+        render("{{#s}}x{{/s}}", {"s": "false"})
+    except KeyError as e:
+        assert "true or false" in str(e), e
+    else:
+        raise AssertionError("render() accepted a string section switch")
 
     # The copy rules that matter, asserted rather than trusted. Soft hyphens are
     # stripped first: the English copy writes VISEMI Foun&shy;da&shy;tion, so a naive
@@ -264,7 +309,7 @@ def self_test() -> None:
     # rules because the Cat Canh logo path really does contain the ASCII folder name
     # "Cat Canh Logo Package" as it exists on disk, and a diacritics check over
     # every value would flag that filesystem path as a house-rule violation.
-    NOT_COPY = {"lang", "cc_logo", "cc_logo_w", "headline_size", "scan_qual_size"}
+    NOT_COPY = {"lang", "cc_logo", "cc_logo_w", "headline_size", "scan_qual_size", *SWITCHES}
 
     def copy_values(values: dict) -> str:
         return plain(" ".join(str(v) for k, v in values.items() if k not in NOT_COPY))
@@ -276,8 +321,10 @@ def self_test() -> None:
         for dash in ("—", "–"):
             assert dash not in joined, f"{lang}: em/en dash in the copy"
         assert "Cat Canh" not in joined, f"{lang}: 'Cat Canh' without diacritics"
-    # Proper nouns stay in English inside the Vietnamese copy: house register.
-    for name in ("Demystifying Semiconductors", "VISEMI Chip Chat", "Cất Cánh Pathway"):
+    # Proper nouns stay in English inside the Vietnamese copy (house register), with
+    # one exception the operator made on 2026-11-28: the webinar series goes by its
+    # own Vietnamese name, "Giải mã Bán dẫn", cased as the website writes it.
+    for name in ("Giải mã Bán dẫn", "VISEMI Chip Chat", "Cất Cánh Pathway"):
         vi_all = copy_values(langs["vi"])
         assert name in vi_all, f"vi lost {name!r}"
     # The Fellowship is the one programme that DOES take a Vietnamese name, and it is
