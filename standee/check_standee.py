@@ -43,6 +43,7 @@ SRC_SUFFIX = ".src.html"
 PAGE_SIZES = {
     "visemi-standee": "size:36in72in",
     "visemi-standee-80x200": "size:80cm200cm",
+    "visemi-standee-80x180": "size:80cm180cm",
     "visemi-slide-16x9-en": "size:13.3333in7.5in",
     "visemi-slide-16x9-vi": "size:13.3333in7.5in",
 }
@@ -55,6 +56,7 @@ PAGE_SIZES = {
 PAGE_PT = {
     "visemi-standee": (36 * 72, 72 * 72),
     "visemi-standee-80x200": (80 / 2.54 * 72, 200 / 2.54 * 72),
+    "visemi-standee-80x180": (80 / 2.54 * 72, 180 / 2.54 * 72),
     "visemi-slide-16x9-en": (1280 * 0.75, 720 * 0.75),  # CSS px -> pt
     "visemi-slide-16x9-vi": (1280 * 0.75, 720 * 0.75),
 }
@@ -102,13 +104,18 @@ REQUIRED_VI = [
     "visemi foundation kết nối tài năng việt nam",
     "tổ chức phi lợi nhuận 501(c)(3) tại hoa kỳ",
     "visemi.org",
-    "nhu cầu chip đang tăng vọt",
-    "nhân lực tay nghề thì không",
-    "nhu cầu của ngành và đầu ra của hệ thống giáo dục đã cách xa nhau",
+    # Since 2026-11-28 the Vietnamese slide's lower-left slot carries follow links and
+    # volunteer roles instead of the why-statement (show_connect in the copy file).
+    "chúng tôi là ai",
+    "theo dõi visemi foundation",
+    "youtube.com/@visemifoundation",
+    "facebook.com/visemi",
+    "hello@visemi.org",
+    "cơ hội đồng hành cùng visemi",
     "quét mã để biết thêm về chúng tôi",
 ]
 PROGRAMS_VI = [
-    "demystifying semiconductors",
+    "giải mã bán dẫn",  # the series' own Vietnamese name, operator edit 2026-11-28
     "visemi chip chat",
     "học bổng cất cánh",
     "cất cánh pathway",
@@ -147,7 +154,7 @@ BAND = re.compile(r"__A\(assets/chip-band-baked[\w-]*\.jpg\)__")
 # the band exists to enforce: no source may point at chip.svg directly, whether or
 # not it carries a band. So this set is "formats whose design includes the band",
 # not "formats allowed to have one".
-NEEDS_BAND = ("visemi-standee", "visemi-standee-80x200")
+NEEDS_BAND = ("visemi-standee", "visemi-standee-80x200", "visemi-standee-80x180")
 
 FONT_WEIGHTS = ("400", "500", "600", "700")
 

@@ -23,7 +23,9 @@ say "the design" mean the surviving C.
 | File | Role |
 | ---- | ---- |
 | `visemi-standee.src.html` | **Edit this.** The 36 x 72 in authoring source. Images are `__A(path)__` placeholders, so opening it directly shows broken images. |
-| `visemi-standee-80x200.src.html` | **Edit this too.** The 80 x 200 cm sibling. Same design, same copy, same assets; different page box and vertical rhythm. See "Two sizes" below, including what has to be carried across when copy changes. |
+| `visemi-standee-80x200.src.html` | **Edit this too.** The 80 x 200 cm sibling. Same design, same copy, same assets; different page box and vertical rhythm. See "Two sizes" below, including what has to be carried across when copy changes. **Missing since at least 2026-11-28:** neither it nor its PDF is on disk or in this repo's history, while `check_standee.py` still registers the stem; see "80 x 180". |
+| `visemi-standee-80x180.src.html` | **Edit this too.** The 80 x 180 cm sibling (2026-11-28), and the source of the editable Canva version. Same route as 80 x 200; see "80 x 180". |
+| `make_canva_input.py` | Writes the Canva-import page for the 80 x 180 from its source: 3/4 scale in plain px, whole words, a URL bar the converter keeps rounded. See "80 x 180". |
 | `slide-16x9.template.html` | **Edit this for the slide's layout.** The 16:9 landscape sibling, 1280 x 720 CSS px, as a template with `{{token}}` copy holes. Authored in **px**, deliberately, and the only source here that is: it is a screen artefact, not a physical print. |
 | `slide-16x9-copy.json` | **Edit this for the slide's words.** Every string, in `en` and `vi`, plus the three values a string forces (headline size, CTA qualifier size, which language of the Cất Cánh lockup). Its `_README` records where the Vietnamese came from. |
 | `make_slide_16x9.py` | **Run this before `build_standee.py`.** Renders the template against each language into `visemi-slide-16x9-{en,vi}.src.html`. `--self-test` checks token/copy parity, the house copy rules, and that every referenced asset exists. |
@@ -111,6 +113,67 @@ matters fails the build. **When editing copy, edit both files** and carry the
 `&shy;` hyphens across. If a third vendor size ever appears, that trade flips:
 hoist the vertical positions into `:root` custom properties and have
 `build_standee.py` emit one built file per registered format from a single source.
+
+## 80 x 180
+
+Added 2026-11-28 for an editable Canva version at 80 x 180 cm. Its aspect (0.444) sits
+between the master's 0.50 and the 80 x 200's 0.40, and it takes the 80 x 200's route
+unchanged: the master's 36in-wide coordinate system on a **36 x 81in** canvas, scaled
+with `body{zoom:.8749}` (36 x .8749 = 80.001 cm, 81 x .8749 = 180.002 cm, the hair of
+overflow clipped by `html{overflow:hidden}`). Copy is the master's, verbatim; on
+2026-11-28 the operator chose to keep "Cất Cánh (Takeoff) Fellowship" as printed rather
+than the website's newer "Cất Cánh Fellowship".
+
+The 9 extra authoring inches went in the same priority order as the 80 x 200's 18:
+
+| Block | Master | 80 x 180 |
+| --- | --- | --- |
+| Headline line-height | 1.08 | 1.12 |
+| Lead top / line-height | 17.9in / 1.55 | 18.25in / 1.65 |
+| "What we do" head | 21.9in | 22.75in |
+| Program stack and scan card | top 23.3in, 20.8in tall, row gap .52in, descriptions 1.72 | top 24.3in, 23.2in tall, row gap .7in, descriptions 1.82 |
+| Scan card bands | arrow 6in (SCAN 1.15in), URL bar 2.6in (1.5in) | arrow 6.6in (SCAN 1.2in, chevron at 4.55in), URL bar 3in (1.6in) |
+| "Why we exist" head | 45.9in | 49.5in |
+| Why-statement / explainer | 47.7in at 1.14 / 51.1in at 1.75 | 51.4in at 1.2 / 55.1in at 1.85 |
+| Chart card | 47.7in, 7.6in tall | 51.4in, 8.14in tall |
+| Chip band | 19.2in from 52.8in | 24in from 57in (`chip-band-baked-24in.jpg`) |
+
+Section heads (.64in) and the badge (.64/.46in) take the 80 x 200 values, for the same
+reason: zoom prints the master's values 12.5% small. The field's flat stop moved to 69%
+(the band starts at 70.4%) and the circuit layer to 58in. Zone check, with the top edge
+185 cm above the floor and 1 authoring inch = 2.22 cm: headline 147 to 167 cm, QR centre
+about 101 cm, explainer ending about 53 cm, nothing readable below 25 cm.
+
+**The editable Canva version** goes through the `canva-export` skill
+(`.claude/skills/canva-export/` in the working repo), with one extra step in front:
+
+```bash
+uv run python visual-generation/standee/make_canva_input.py <scratch>/standee-80x180-canva.html
+uv run python scripts/ops/html_to_canva_pptx.py "<scratch>/VISEMI Standee 80x180.pptx" \
+  <scratch>/standee-80x180-canva.html --auto --section "main.banner" --preview <scratch>/preview
+```
+
+On 2026-11-28 that made 22 text boxes, 16 native shapes and 17 image layers, with a
+1.04% preview mismatch. `make_canva_input.py` changes three things, each for a measured
+reason (its docstring has the detail):
+
+- **3/4 scale** (60 x 135 cm, 2268 x 5103 CSS px), because a PowerPoint slide side is
+  capped at 56in and 180 cm is 70.9in. The import is then resized in Canva to
+  3024 x 6803 px (80 x 180 cm at Canva's 96 px per inch) with `resize-design`. First
+  import pending on 2026-11-28: confirm the resize lands cleanly and record it here.
+- **Whole words, left-aligned.** The converter maps justify to left anyway, and it dropped
+  the hyphen at every `&shy;` break ("scholar | ship").
+- **The URL bar as a one-stop gradient**, so it is captured as a picture clipped by the
+  card's rounded corners. As a flat fill it arrived as a square-cornered rectangle
+  poking out of the card.
+
+**A missing sibling.** `check_standee.py` still registers `visemi-standee-80x200`, but
+its source and PDF are not on disk or in history, so `check_standee.py --self-test`
+fails on "no source". The plain gate run passes (it globs the sources that exist).
+Restoring the source or dropping the registration is the operator's call. Either way
+this folder now holds two print siblings of the master, so the trade in "Two sizes"
+(hoist the vertical positions into custom properties, one source per design) is due
+if a fourth size appears.
 
 ## The zone map (load-bearing - do not rearrange)
 
@@ -563,6 +626,21 @@ House register, sourced rather than invented wherever a source existed:
 English has 11-letter words on a 45-character measure; Vietnamese words are one or
 two syllables and set evenly without help.
 
+**Since 2026-11-28 the two languages differ in one block**, from an operator edit of
+the Vietnamese PPTX. Column A's lower slot is the why-statement in English and a
+"Chúng tôi là ai" block in Vietnamese: follow links (YouTube, Facebook, e-mail) and
+the two open volunteer roles as pills. The template holds both blocks and the copy
+file switches one on per language (`show_why` / `show_connect`, rendered by
+`make_slide_16x9.py`'s `{{#key}}...{{/key}}` sections; its self-test requires
+exactly one). The same edit put the webinar series under its Vietnamese name,
+`Giải mã Bán dẫn`, cased as the website writes it. The Vietnamese why-statement
+keys stay in the copy file, dormant. The links and roles mirror the website's
+`data/social.json`, `data/site.toml` `[emails].hello` and
+`content/english/volunteer/openings/`, so check those before editing them here.
+The operator's PowerPoint edit had overflowed the slide because PowerPoint has no
+Be Vietnam Pro and substitutes a wider face. Edit the copy file and re-render;
+don't edit the PPTX.
+
 ### PPTX export
 
 `scripts/ops/html_to_pptx.py` turns either built slide into a `.pptx` whose **text is
@@ -699,22 +777,25 @@ Placeholder paths resolve against `standee/` first, then the
 | `assets/chip-band.png` | 7029 x 3086 (4.8 MB), the retired variations' band. **Unwired.** Kept only as the historical asset; `Key Visual.png` (2520 px) and `Linkedin-1.png` (1128 px) were rejected as too small for 36 in and must not be used. |
 | `__A(assets/chip.svg)__` | The chip band **source**, not the wired asset. Figma export, 1200 x 1200, with filters and a `foreignObject` backdrop-filter that only a browser resolves, which is why `make_chip_band.py` rasterises it through headless Chrome rather than any Python SVG library. Copied into `assets/` on purpose - the original lived in a git-ignored scratch path, which builds on one machine and nowhere else. |
 | `__A(assets/chip-band-baked.jpg)__` | Generated from the above by `make_chip_band.py`: 5400 x 2880 (150 DPI, quality 98), opaque, fade already composited against `#000B2A`. What the **36 x 72 in** master wires. |
-| `__A(assets/chip-band-baked-24in.jpg)__` | Same bake, 24 in tall (5400 x 3600). What the **80 x 200 cm** sibling wires, so its chip sits higher up the banner. Both come from one entry in `BANDS` and one rasterisation; rebuild after any change to `chip.svg`, a band height, or the field colour. |
+| `__A(assets/chip-band-baked-24in.jpg)__` | Same recipe, 24 in tall: 4500 x 3000 (125 DPI). Baked 2026-11-28 from a scale-2.5 raster, because Chrome 148 drops the SVG's mask at scale 3 (see `make_chip_band.py`). What the **80 x 180 cm** sibling wires (and the 80 x 200, if its source returns), so the chip sits higher up the banner. Both bands come from one rasterisation; rebuild after any change to `chip.svg`, a band height, or the field colour. |
 | `__A(assets/partners/*.png\|.webp)__` | The 9 operator-selected partners; Marvell is `.webp` |
 
 ## Build and print
 
 ```bash
-# From the REPO ROOT, and only when the band needs rebaking (slow: it rasterises
-# the SVG at 10800px square, ~117 megapixels, to avoid upscaling).
-uv run python visual-generation/standee/make_chip_band.py
+# From the REPO ROOT, and only when a band needs rebaking. It rasterises chip.svg
+# once through Playwright's channel="chrome" at MAX_SCALE (2.5 on Chrome 148, 3000px;
+# the chrome.exe CLI screenshot hung on 2026-11-28), then crops each band. --only
+# rebakes one band and leaves the others' files untouched.
+uv run python visual-generation/standee/make_chip_band.py --only chip-band-baked-24in.jpg
 
 cd D:/2-VISEMI/cat-canh-program-management/visual-generation/standee
 uv run --project .. python build_standee.py --self-test
 uv run --project .. python build_standee.py          # builds EVERY *.src.html
 
-# One print per format. Both are the same command with the stem swapped.
-for stem in visemi-standee visemi-standee-80x200; do
+# One print per format, the same command with the stem swapped (the 80x200 source
+# is missing; see "80 x 180").
+for stem in visemi-standee visemi-standee-80x180; do
   "/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu \
     --user-data-dir="$TEMP/chrome-$stem" --no-pdf-header-footer --virtual-time-budget=8000 \
     --print-to-pdf="D:/2-VISEMI/cat-canh-program-management/visual-generation/standee/$stem.pdf" \

@@ -17,13 +17,14 @@ renderer draws identically.
 Two steps, both needed because the source is a Figma SVG with filters and a
 ``foreignObject`` backdrop-filter that only a browser resolves correctly:
 
-    1. Chrome headless rasterises chip.svg at 3x.
+    1. Chrome (driven through Playwright) rasterises chip.svg at MAX_SCALE.
     2. Pillow cover-crops it to the band's aspect and composites the vignette.
 
-Run from the REPO ROOT, not this folder: Pillow is a dependency of the working
-repo's env, not the visual-generation plugin's.
+Run from the REPO ROOT, not this folder: Pillow and Playwright are dependencies
+of the working repo's env, not the visual-generation plugin's.
 
     uv run python visual-generation/standee/make_chip_band.py
+    uv run python visual-generation/standee/make_chip_band.py --only chip-band-baked-24in.jpg
     uv run python visual-generation/standee/make_chip_band.py --self-test
 
 Re-run only when chip.svg, the band's inch dimensions, or FIELD change.
@@ -32,9 +33,8 @@ Re-run only when chip.svg, the band's inch dimensions, or FIELD change.
 from __future__ import annotations
 
 import argparse
-import subprocess
+import io
 import sys
-import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -58,8 +58,13 @@ BAND_W_IN = 36.0
 FIELD = (0x00, 0x0B, 0x2A)  # #000B2A
 
 # One entry per band the folder ships: (output file, height in authoring inches,
-# object-position-y). Both are cropped from the SAME rasterisation, so adding a
-# height costs a crop and an encode, not another Chrome run.
+# object-position-y, output DPI). All are cropped from the SAME rasterisation, so
+# adding a height costs a crop and an encode, not another Chrome run.
+#
+# DPI is per band because the shipped master predates the 2026-11-28 ceiling drop:
+# its chip-band-baked.jpg is 150 DPI, baked 2026-07-31 from a scale-3 raster on an
+# older Chrome, and must stay byte-identical. A re-bake of it today would come out
+# at 125 DPI, like the 24in band, which was baked from a scale-2.5 raster.
 #
 # The band shows only part of a square source's height, so which part is a real
 # choice. It is aimed at the TOP: the chip package's apex sits at 25% of the
@@ -76,17 +81,23 @@ FIELD = (0x00, 0x0B, 0x2A)  # #000B2A
 # band". Height and OBJECT_POSITION_Y are coupled and the self-test is what tells
 # you the apex has drifted out of range; 0.284 happens to hold for both heights.
 BANDS = (
-    ("chip-band-baked.jpg", 19.2, 0.284),       # 36 x 72in master
-    ("chip-band-baked-24in.jpg", 24.0, 0.284),  # 80 x 200cm, authored 36 x 90in
+    ("chip-band-baked.jpg", 19.2, 0.284, 125),       # 36 x 72in master (shipped file: 150 DPI, July)
+    ("chip-band-baked-24in.jpg", 24.0, 0.284, 125),  # 80 x 180cm (36 x 81in) and 80 x 200cm (36 x 90in)
 )
 
 # HARD CEILING on how large Chrome will rasterise this SVG faithfully, and the
-# most important constant in this file. Past ~3600px it SILENTLY drops the Figma
+# most important constant in this file. Past the ceiling it SILENTLY drops the Figma
 # background mask partway down the image, exposing the artwork's white base rect -
 # a flat chip on a white block where a glowing chip on navy belongs. Measured with
-# a probe that samples the band's own crop window: scale 3 is faithful, scale 4
-# and up are not. This shipped once as a white-backgrounded print master, so treat
-# it as a measured limit, not a guess, and re-measure if chip.svg is replaced.
+# a probe that samples the band's own crop window. This shipped once as a
+# white-backgrounded print master, so treat it as a measured limit, not a guess,
+# and re-measure if chip.svg or Chrome changes.
+#
+# History:
+#   - 2026-07 (older Chrome): scale 3 (3600px) faithful, scale 4 and up not.
+#   - 2026-11-28 (Chrome 148.0.7778, Playwright channel="chrome"): the ceiling
+#     moved down. Scale 2.75 (3300px) drops the mask, scale 2.5 (3000px) is
+#     faithful, so MAX_SCALE is 2.5.
 #
 # Two failed attempts, recorded so they are not retried blind:
 #   - Sampling only the raster's top-left corner cleared scales 4 and 5. The mask
@@ -98,16 +109,16 @@ BANDS = (
 #     backdrop-filter blurs. Measured 38/255 off on the original white base, 9/255
 #     with a hand-tuned base fill. Not worth shipping altered vendor artwork,
 #     colour-matched by eye, for a decorative band.
-MAX_SCALE = 3
-FAITHFUL_DPI = int(SRC_PX * MAX_SCALE / BAND_W_IN)  # 100 - real detail available
+MAX_SCALE = 2.5
+FAITHFUL_DPI = int(SRC_PX * MAX_SCALE / BAND_W_IN)  # 83 - real detail available
 SCALE = MAX_SCALE
 
-# 150 DPI output from that 100 DPI of real detail: a deliberate, bounded 1.5x
+# 125 DPI output (BANDS) from that 83 DPI of real detail: a deliberate, bounded 1.5x
 # LANCZOS upscale. Legitimate here specifically because the source is smooth
 # vector art - flat fills and gradients, no fine texture - where resampling is
 # perceptually free, and it hands the press more pixels than it needs rather than
-# leaving it to do its own coarser upscale. 150 DPI is also standard for
-# large-format banners read from several feet.
+# leaving it to do its own coarser upscale. (150 DPI would now be 1.8x, over
+# MAX_UPSCALE; the July master got 1.5x only because scale 3 still rendered.)
 #
 # What is NOT legitimate is silent or unbounded upscaling: an earlier revision
 # paired a fixed scale of 3 with DPI 200 and then 300, quietly stretching 2x and
@@ -118,7 +129,6 @@ SCALE = MAX_SCALE
 # FOR BYTE (verified: /DCTDecode with /Length equal to the file size), so what is
 # written here is exactly what the vendor receives. Feeding a PNG instead would
 # only invite Chrome to re-encode it.
-DPI = 150
 QUALITY = 98
 MAX_UPSCALE = 1.6
 
@@ -136,48 +146,30 @@ MAX_UPSCALE = 1.6
 #   sides  0.13 clears the die's left and right corners at this crop.
 FADE = {"top": 0.26, "bottom": 0.10, "left": 0.13, "right": 0.13}
 
-CHROMES = (
-    Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
-    Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
-)
+def rasterize(svg: Path, scale: float = SCALE) -> Image.Image:
+    """Screenshot the SVG through the installed Chrome, which is the only thing
+    that resolves its filters and foreignObject backdrop-filter faithfully.
 
+    Driven through Playwright with channel="chrome", not the chrome.exe CLI: as of
+    Chrome 148 (2026-11-28) `chrome.exe --headless=new --screenshot=...` hangs on
+    this SVG and never writes the PNG. Playwright's bundled chromium-headless-shell
+    (no channel) is not an option either: it drops the SVG's background mask even
+    at scale 3.
 
-def find_chrome(override: str | None) -> Path:
-    if override:
-        p = Path(override)
-        if not p.is_file():
-            sys.exit(f"no chrome at {p}")
-        return p
-    for p in CHROMES:
-        if p.is_file():
-            return p
-    sys.exit("Chrome not found; pass --chrome PATH")
+    The intermediate is SRC_PX*SCALE square (3000px at the default)."""
+    from playwright.sync_api import sync_playwright
 
-
-def rasterize(chrome: Path, svg: Path, scale: int = SCALE) -> Image.Image:
-    """Screenshot the SVG through Chrome, which is the only thing that resolves
-    its filters and foreignObject backdrop-filter faithfully.
-
-    At the default scale the intermediate is SRC_PX*SCALE square, which at 300 DPI
-    is 10800px (~350MB in memory). That is the cost of not upscaling."""
-    with tempfile.TemporaryDirectory() as td:
-        png = Path(td) / "chip.png"
-        subprocess.run(
-            [
-                str(chrome), "--headless=new", "--disable-gpu",
-                f"--user-data-dir={Path(td) / 'profile'}",
-                "--window-size=1200,1200",
-                f"--force-device-scale-factor={scale}",
-                f"--screenshot={png}",
-                "--virtual-time-budget=8000",
-                svg.resolve().as_uri(),
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if not png.is_file():
-            sys.exit("Chrome wrote no screenshot; try --chrome PATH")
-        return Image.open(png).convert("RGB").copy()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        try:
+            page = browser.new_page(
+                viewport={"width": SRC_PX, "height": SRC_PX}, device_scale_factor=scale)
+            page.goto(svg.resolve().as_uri())
+            page.wait_for_timeout(4000)
+            png = page.screenshot()
+        finally:
+            browser.close()
+    return Image.open(io.BytesIO(png)).convert("RGB")
 
 
 def ramp(size: tuple[int, int], depth: float, edge: str) -> Image.Image:
@@ -257,17 +249,21 @@ def assert_faithful(cropped: Image.Image) -> None:
                  f"upper die did not render at scale {SCALE}.")
 
 
-def build(chrome: Path) -> None:
+def build(only: list[str] | None = None) -> None:
     if not SRC.is_file():
         sys.exit(f"missing source: {SRC}")
-    raster = rasterize(chrome, SRC)  # once, then cropped per band
-    for name, band_h_in, opy in BANDS:
+    bands = [b for b in BANDS if not only or b[0] in only]
+    unknown = set(only or ()) - {b[0] for b in BANDS}
+    if unknown:
+        sys.exit(f"unknown band(s) {sorted(unknown)}; known: {[b[0] for b in BANDS]}")
+    raster = rasterize(SRC)  # once, then cropped per band
+    for name, band_h_in, opy, dpi in bands:
         out = HERE / "assets" / name
-        out_px = (round(BAND_W_IN * DPI), round(band_h_in * DPI))
+        out_px = (round(BAND_W_IN * dpi), round(band_h_in * dpi))
         img = cover_crop(raster, band_h_in, opy)
         upscale = out_px[0] / img.size[0]
         if upscale > MAX_UPSCALE:
-            sys.exit(f"DPI {DPI} would upscale the faithful {img.size[0]}px raster by "
+            sys.exit(f"{name}: DPI {dpi} would upscale the faithful {img.size[0]}px raster by "
                      f"{upscale:.2f}x, over MAX_UPSCALE {MAX_UPSCALE}. Real detail tops "
                      f"out at {FAITHFUL_DPI} DPI; raising SCALE past {MAX_SCALE} breaks "
                      f"the mask.")
@@ -276,8 +272,8 @@ def build(chrome: Path) -> None:
         assert_faithful(img)
         vignette(img).save(out, "JPEG", quality=QUALITY, optimize=True, progressive=True)
         print(f"{out.name}  {out_px[0]}x{out_px[1]}  {out.stat().st_size / 1e6:.2f} MB  "
-              f"{DPI} DPI nominal / {FAITHFUL_DPI} DPI real detail  "
-              f"(rasterised at {SRC_PX * SCALE}px, {upscale:.2f}x upscale)")
+              f"{dpi} DPI nominal / {FAITHFUL_DPI} DPI real detail  "
+              f"(rasterised at {round(SRC_PX * SCALE)}px, {upscale:.2f}x upscale)")
 
 
 def self_test() -> None:
@@ -301,8 +297,8 @@ def self_test() -> None:
     # it washes out. Heights and their object-position are coupled, so a new entry
     # in BANDS fails here rather than in a print proof.
     src = 1000
-    assert len({name for name, _, _ in BANDS}) == len(BANDS), "duplicate band output name"
-    for name, band_h_in, opy in BANDS:
+    assert len({name for name, *_ in BANDS}) == len(BANDS), "duplicate band output name"
+    for name, band_h_in, opy, _dpi in BANDS:
         keep_h = round(src * band_h_in / BAND_W_IN)
         c = cover_crop(Image.new("RGB", (src, src)), band_h_in, opy)
         assert c.size == (src, keep_h), (name, c.size)
@@ -318,9 +314,11 @@ def self_test() -> None:
     # Catch an over-ambitious DPI here, without paying for a Chrome run to find out.
     assert SCALE <= MAX_SCALE, f"SCALE {SCALE} > MAX_SCALE {MAX_SCALE}"
     faithful_px = SRC_PX * SCALE
-    assert BAND_W_IN * DPI / faithful_px <= MAX_UPSCALE, (
-        f"DPI {DPI} upscales the {faithful_px}px raster past MAX_UPSCALE {MAX_UPSCALE}"
-    )
+    for name, _h, _opy, dpi in BANDS:
+        assert BAND_W_IN * dpi / faithful_px <= MAX_UPSCALE, (
+            f"{name}: DPI {dpi} upscales the {faithful_px:.0f}px raster past "
+            f"MAX_UPSCALE {MAX_UPSCALE}"
+        )
 
     # assert_faithful must reject both silent-failure signatures.
     try:
@@ -341,9 +339,10 @@ def self_test() -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--chrome", help="path to chrome.exe")
+    ap.add_argument("--only", action="append", metavar="NAME",
+                    help="bake only this band's output file (repeatable)")
     args = ap.parse_args()
     if args.self_test:
         self_test()
     else:
-        build(find_chrome(args.chrome))
+        build(args.only)
