@@ -2,6 +2,7 @@
 """Write the page the editable Canva version of the 80 x 180 cm standee is built from.
 
     uv run python visual-generation/standee/make_canva_input.py OUT.html
+    uv run python visual-generation/standee/make_canva_input.py --src OTHER.src.html OUT.html
     uv run python scripts/ops/html_to_canva_pptx.py OUT.pptx OUT.html \\
         --auto --section "main.banner" --preview DIR
     uv run python visual-generation/standee/make_canva_input.py --self-test
@@ -24,6 +25,15 @@ zoom and writes every `in` length as px at 63 px per authoring inch
 from the print is that paragraphs are left-aligned whole words, not justified with
 &shy; breaks (see transform()). Do not hand-edit OUT.html; edit the source and
 re-run this.
+
+--src takes any other 80 x 180 cm source authored the same way (36 x 81in canvas,
+the same @page, html and zoom declarations, __A(path)__ placeholders resolving
+against the source's own folder, then the repo root). It gets the generic part of
+the rewrite: the page box, the zoom, every `in` length as px, and &shy; stripped.
+The two replacements that patch this folder's own markup (the justified blocks and
+the scan card's URL bar) apply to visemi-standee-80x180.src.html only. A source
+written for the import route avoids both traps itself: left-aligned copy with no
+&shy;, and no flat fill clipped by a rounded parent.
 """
 
 from __future__ import annotations
@@ -57,16 +67,22 @@ def to_px(m: re.Match[str]) -> str:
     return f"{v:.3f}".rstrip("0").rstrip(".") + "px"
 
 
-def transform(src: str) -> str:
+# The page box and the zoom that reached it, replaced by plain px at 3/4 size. Every
+# source gets these; each must occur exactly once.
+GENERIC = (
+    ("@page{size:80cm 180cm;margin:0}", f"@page{{size:{PAGE_PX[0]}px {PAGE_PX[1]}px;margin:0}}"),
+    ("html{width:80cm;height:180cm;overflow:hidden}", "html{width:36in;height:81in;overflow:hidden}"),
+    ("zoom:.8749;", ""),
+)
+
+
+def transform(src: str, own: bool = True, name: str = SRC.name) -> str:
+    """own: the source is visemi-standee-80x180.src.html, so its two markup patches apply."""
     # Comments go first: they quote the print numbers ("zoom", "80.001cm") and would
     # trip the survival check below, and the import page has no reader for them.
     out = re.sub(r"<!--.*?-->", "", src, flags=re.S)
     out = re.sub(r"/\*.*?\*/", "", out, flags=re.S)
-    # The page box and the zoom that reached it, replaced by plain px at 3/4 size.
-    for old, new in (
-        ("@page{size:80cm 180cm;margin:0}", f"@page{{size:{PAGE_PX[0]}px {PAGE_PX[1]}px;margin:0}}"),
-        ("html{width:80cm;height:180cm;overflow:hidden}", "html{width:36in;height:81in;overflow:hidden}"),
-        ("zoom:.8749;", ""),
+    own_patches = (
         # Left-aligned whole words in Canva, not justified with &shy; breaks. The
         # converter writes each browser line as a fixed line and maps justify to
         # left, so justification is lost either way, and a soft-hyphen break arrived
@@ -81,9 +97,10 @@ def transform(src: str) -> str:
         # like the arrow band above it. visemi.org stays a text box on top.
         (".scanfoot{flex:0 0 auto;margin:0;height:3in;background:#001669;",
          ".scanfoot{flex:0 0 auto;margin:0;height:3in;background:linear-gradient(#001669,#001669);"),
-    ):
+    )
+    for old, new in GENERIC + (own_patches if own else ()):
         if out.count(old) != 1:
-            sys.exit(f"expected exactly one {old!r} in {SRC.name}; the source changed shape")
+            sys.exit(f"expected exactly one {old!r} in {name}; the source changed shape")
         out = out.replace(old, new)
     out = out.replace("&shy;", "")
     # Only inside CSS (the <style> block and style="" attributes), and never inside
@@ -107,19 +124,31 @@ def self_test() -> None:
     assert f"size:{PAGE_PX[0]}px {PAGE_PX[1]}px" in html
     assert "width:2268px;height:5103px" in html
     assert "chip-band-baked-24in.jpg" in html, "an asset filename was rewritten as a length"
+    # Another source gets the generic rewrite only: neither markup patch is required
+    # of it, and its lengths, &shy; and placeholders are handled the same way.
+    other = ("<style>@page{size:80cm 180cm;margin:0}html{width:80cm;height:180cm;overflow:hidden}"
+             "body{width:36in;height:81in;zoom:.8749;}.a{top:2in}</style>"
+             '<p style="left:.5in">a&shy;b</p><img src="__A(x/logo-2in.svg)__">')
+    got = transform(other, own=False, name="other.src.html")
+    assert "size:2268px 5103px" in got and "zoom" not in got
+    assert "top:126px" in got and "left:31.5px" in got and ">ab</p>" in got
+    assert "logo-2in.svg" in got, "an asset filename was rewritten as a length"
     print("self-test ok")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", type=Path, nargs="?")
+    ap.add_argument("--src", type=Path, default=SRC, help=f"source page (default: {SRC.name})")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
     if not a.out:
         ap.error("OUT.html is required")
-    html, n = inline(transform(SRC.read_text(encoding="utf-8")), [HERE, REPO])
+    src = a.src.resolve()
+    own = src == SRC.resolve()
+    html, n = inline(transform(src.read_text(encoding="utf-8"), own, src.name), [src.parent, REPO])
     a.out.write_text(html, encoding="utf-8")
     print(f"{a.out}  {PAGE_PX[0]}x{PAGE_PX[1]} CSS px  {len(html) / 1e6:.2f} MB  {n} assets inlined")
 
